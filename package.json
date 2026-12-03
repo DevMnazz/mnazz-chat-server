@@ -1,0 +1,25 @@
+{
+  "name": "mnazz_chat",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DevMnazz/mnazz_chat.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/DevMnazz/mnazz_chat/issues"
+  },
+  "homepage": "https://github.com/DevMnazz/mnazz_chat#readme",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "ws": "^8.23.1"
+  }
+}
