@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <Input type="text" id="socketInput"/>
+    <Button id="submitButton">Submit</Button>
+    <div id="output">Text</div>
+</body>
+</html>
+<script>
+    const socket = new WebSocket('ws://localhost:8080');
+    const button = document.getElementById("submitButton");
+    const text = document.getElementById('socketInput');
+    const container = document.getElementById("output");
+    const paramsString = location.search
+    const searchParams = new URLSearchParams(paramsString);
+    var uuid
+
+    socket.addEventListener("open", (event) => {
+        var newLine = document.createElement('p');
+        newLine.textContent = 'Connected';
+        container.append(newLine);
+        const message = {type: 'auth', token: searchParams.get("token")}
+        socket.send(JSON.stringify(message))
+    })
+
+    socket.addEventListener("message", (event) => {
+        const back = JSON.parse(event.data);
+        var newLine = document.createElement('p');
+        if (back.type == 'message') {
+            newLine.textContent = back.message;
+            container.append(newLine);
+        }
+        if (back.type == 'connect') {
+            uuid = back.uuid;
+        }
+    })
+
+    socket.addEventListener("close", (event) => {
+        var newLine = document.createElement('p');
+        newLine.textContent = 'Disconnected';
+        container.append(newLine);
+    })
+
+    socket.addEventListener("error", (event) => {
+        var newLine = document.createElement('p');
+        newLine.textContent = 'Error Occurred: ${event.data}';
+        container.append(newLine);
+    })
+
+    button.addEventListener('click', () => {
+        const message = {uuid: uuid, type: 'message', message: text.value};
+        socket.send(JSON.stringify(message));
+        text.value = '';
+    })
+</script>
