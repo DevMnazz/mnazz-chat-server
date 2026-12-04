@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=\, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <button id="mic_allow">Allow Microphone</button>
+    <button id="call_button">Call</button>
+    <br>
+    <audio id="audio_player" autoplay></audio>
+</body>
+</html>
+<script>
+    const mic_button = document.getElementById("mic_allow");
+    const call_button = document.getElementById("call_button");
+    const audio_player = document.getElementById("audio_player")
+    var stream;
+    const pcA = new RTCPeerConnection();
+    const pcB = new RTCPeerConnection();
+
+    mic_button.addEventListener("click", async () => {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        console.log(stream);
+    })
+
+    pcA.addEventListener("connectionstatechange", (event) => {
+        console.log(`pc a connection state change: ${pcA.connectionState}`);
+    })
+
+    pcA.addEventListener("iceconnectionstatechange", (event) => {
+        console.log(`pc a ice connection state change: ${pcA.iceConnectionState}`);
+    })
+
+    pcA.addEventListener("signalingstatechange", (event) => {
+        console.log(`pc a signaling state change: ${pcA.signalingState}`);
+    })
+
+    pcB.addEventListener("connectionstatechange", (event) => {
+        console.log(`pc b connection state change: ${pcB.connectionState}`);
+    })
+
+    pcB.addEventListener("iceconnectionstatechange", (event) => {
+        console.log(`pc b ice connection state change: ${pcB.iceConnectionState}`);
+    })
+
+    pcB.addEventListener("signalingstatechange", (event) => {
+        console.log(`pc b signaling state change: ${pcB.signalingState}`);
+    })
+
+    pcA.addEventListener("icecandidate", async (event) => {
+        try {
+            if (event.candidate !== null) {
+                await pcB.addIceCandidate(event.candidate);
+            }
+        } catch (err) {
+            console.log('pc b failed to add ice candidate');
+            console.log(err);
+        }
+    })
+
+    pcB.addEventListener("icecandidate", async (event) => {
+        try {
+            if (event.candidate !== null) {
+                await pcA.addIceCandidate(event.candidate);
+            }
+        } catch (err) {
+            console.log('pc a failed to add ice candidate');
+            console.log(err);
+        }
+    })
+
+    pcB.addEventListener("track", (event) => {
+        audio_player.srcObject = event.streams[0]
+    })
+
+    call_button.addEventListener("click", async () => {
+        if (stream !== undefined) {
+            const track = stream.getAudioTracks()[0];
+            pcA.addTrack(track, stream);
+            const offer = await pcA.createOffer();
+            console.log(offer);
+            await pcA.setLocalDescription(offer);
+            await pcB.setRemoteDescription(offer);
+            const answer = await pcB.createAnswer()
+            await pcB.setLocalDescription(answer);
+            await pcA.setRemoteDescription(answer)
+        }
+        else {
+            console.log('mic button first')
+        }
+    })
+
+</script>

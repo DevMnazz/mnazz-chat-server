@@ -7,6 +7,7 @@ const wss = new WebSocketServer({
 })
 const connections = new Map()
 const users = new Map()
+const userSockets = new Map()
 
 users.set('test-bob', {id: 1, name: "Bob"})
 users.set('test-jane', {id: 2, name: "Jane"})
@@ -55,6 +56,9 @@ wss.on('connection', function connection(ws) {
                 ws.user = readUser
                 const reply = {type: "authOk", name: readUser.name, id: readUser.id}
                 ws.send(JSON.stringify(reply))
+                if (userSockets.get(readUser.id) !== undefined) {
+                    
+                }
             }
             else {
                 ws.close(4001, 'bad token')
