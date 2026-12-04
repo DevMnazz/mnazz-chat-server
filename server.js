@@ -56,9 +56,16 @@ wss.on('connection', function connection(ws) {
                 ws.user = readUser
                 const reply = {type: "authOk", name: readUser.name, id: readUser.id}
                 ws.send(JSON.stringify(reply))
-                if (userSockets.get(readUser.id) !== undefined) {
-                    
+                const socket_result = userSockets.get(readUser.id)
+                if (socket_result === undefined) {
+                    const socket_set = new Set()
+                    userSockets.set(readUser.id, socket_set)
+                    socket_set.add(ws)
                 }
+                else {
+                    socket_result.add(ws)
+                }
+                console.log('auth good')
             }
             else {
                 ws.close(4001, 'bad token')
@@ -68,6 +75,14 @@ wss.on('connection', function connection(ws) {
 
     ws.on('close', (code, reason) => {
         connections.delete(ws.id);
+        if (ws.user !== undefined) {
+            const socket_set = userSockets.get(ws.user.id)
+            socket_set.delete(ws)
+            if (socket_set.size === 0) {
+                userSockets.delete(ws.user.id)
+            }
+            console.log('ws closed')
+        }
         console.log(`disconnected (code: ${code})`);
     })
 })
