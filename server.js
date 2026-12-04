@@ -39,21 +39,25 @@ wss.on('connection', function connection(ws) {
     ws.on('message', function message(data) {
         console.log('recieved: %s', data);
         const back = parseJSON(data)
-        if (back.type === 'message' && typeof(back.message) === "string") {
-            const message = {from: ws.id, type: 'message', message: back.message}
+        if (back.type === 'message' && typeof(back.message) === "string" && ws.user !== undefined) {
+            const message = {from: ws.user.id, fromName: ws.user.name, type: 'message', message: back.message}
             for (const [id,client] of connections) {
-                if (client.readyState === WebSocket.OPEN) {
-                    client.send(JSON.stringify(message));
+                if (client.user !== undefined) {
+                    if (client.readyState === WebSocket.OPEN) {
+                        client.send(JSON.stringify(message));
+                    }
                 }
             }
         }
-        else if (back.type === 'auth') {
-            if (users.get(back.token) !== undefined) {
-                
+        else if (back.type === 'auth' && ws.user === undefined) {
+            const readUser = users.get(back.token)
+            if (readUser !== undefined) {
+                ws.user = readUser
+                const reply = {type: "authOk", name: readUser.name, id: readUser.id}
+                ws.send(JSON.stringify(reply))
             }
             else {
                 ws.close(4001, 'bad token')
-                connections.delete(back.uuid)
             }
         }
     });

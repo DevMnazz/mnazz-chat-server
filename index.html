@@ -19,10 +19,11 @@
     const paramsString = location.search
     const searchParams = new URLSearchParams(paramsString);
     var uuid
+    var userName
+    var userId
 
     socket.addEventListener("open", (event) => {
         var newLine = document.createElement('p');
-        newLine.textContent = 'Connected';
         container.append(newLine);
         const message = {type: 'auth', token: searchParams.get("token")}
         socket.send(JSON.stringify(message))
@@ -35,8 +36,15 @@
             newLine.textContent = back.message;
             container.append(newLine);
         }
-        if (back.type == 'connect') {
+        else if (back.type == 'connect') {
             uuid = back.uuid;
+        }
+        else if (back.type == 'authOk') {
+            userName = back.name
+            userId = back.id
+            var newLine = document.createElement('p');
+            newLine.textContent = `Connected as: ${userName}, ${userId}`;
+            container.append(newLine);
         }
     })
 
@@ -53,8 +61,10 @@
     })
 
     button.addEventListener('click', () => {
-        const message = {uuid: uuid, type: 'message', message: text.value};
-        socket.send(JSON.stringify(message));
-        text.value = '';
+        if (userId !== undefined) {
+            const message = {uuid: uuid, type: 'message', message: text.value};
+            socket.send(JSON.stringify(message));
+            text.value = '';
+        }
     })
 </script>
