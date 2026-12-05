@@ -11,6 +11,7 @@
     <br>
     <Input type="text" id="inviteInput"/>
     <button id="inviteButton">Invite</button>
+    <button id="hangButton">Hang Up</button>
     <audio autoplay id="player"></audio>
     <div id="output">Text</div>
     <script>
@@ -19,6 +20,7 @@
         const text = document.getElementById('socketInput');
         const container = document.getElementById("output");
         const inviteButton = document.getElementById("inviteButton")
+        const hangButton = document.getElementById("hangButton")
         const inviteText = document.getElementById("inviteInput")
         const audioPlayer = document.getElementById("player")
         const paramsString = location.search
@@ -27,11 +29,11 @@
         var userName
         var userId
         var from
-        var callId
+        var callId = null
         var stream
         var peerConnection
         var inviteValue
-        var remoteUserId
+        var remoteUserId = null
         var pendingCandidates = new Array()
 
         socket.addEventListener("open", (event) => {
@@ -78,24 +80,35 @@
             }
             else if (back.type === 'call-offer') {
                 console.log('call offer')
-                answerCall(back)
+                if (back.callId === callId) {
+                    answerCall(back)
+                }
             }
             else if (back.type === 'call-answer') {
                 console.log('call answer')
-                await peerConnection.setRemoteDescription(back.data)
-                flushCandidates()
+                if (back.callId === callId && peerConnection !== undefined) {
+                    await peerConnection.setRemoteDescription(back.data)
+                    flushCandidates()
+                }
+            }
+            else if (back.type === 'call-hangup') {
+                if (back.callId === callId) {
+                    cleanup()
+                }
             }
             else if (back.type === 'ice') {
                 console.log('ice')
-                if (peerConnection === undefined || peerConnection.remoteDescription === null) {
-                    pendingCandidates.push(back.data)
-                }
-                else {
-                    try {
-                        await peerConnection.addIceCandidate(back.data)
+                if (back.callId === callId) {
+                    if (peerConnection === undefined || peerConnection.remoteDescription === null) {
+                        pendingCandidates.push(back.data)
                     }
-                    catch (err) {
-                        console.log(err)
+                    else {
+                        try {
+                            await peerConnection.addIceCandidate(back.data)
+                        }
+                        catch (err) {
+                            console.log(err)
+                        }
                     }
                 }
             }
@@ -146,6 +159,14 @@
                 catch (err) {
                     console.log(err)
                 }
+            }
+        })
+
+        hangButton.addEventListener('click', () => {
+            if (remoteUserId !== null) {
+                const message = {type: 'call-hangup', to: remoteUserId, callId: callId}
+                socket.send(JSON.stringify(message))
+                cleanup()
             }
         })
 
@@ -211,6 +232,21 @@
                 }
             }
             pendingCandidates.length = 0
+        }
+
+        function cleanup () {
+            if (stream !== undefined) {
+                stream.getAudioTracks()[0].stop()
+            }
+            if (peerConnection !== undefined) {
+                peerConnection.close()
+            }
+            peerConnection = undefined
+            stream = undefined
+            audioPlayer.srcObject = null
+            pendingCandidates.length = 0
+            callId = null
+            remoteUserId = null
         }
     </script>
 </body>
