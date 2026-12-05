@@ -9,6 +9,8 @@ const connections = new Map()
 const users = new Map()
 const userSockets = new Map()
 
+const relayTypes = new Set(['call-invite', 'call-offer', 'call-answer', 'ice', 'call-hangup', 'call-decline'])
+
 users.set('test-bob', {id: 1, name: "Bob"})
 users.set('test-jane', {id: 2, name: "Jane"})
 users.set('test-joe', {id: 3, name: "Joe"})
@@ -24,6 +26,23 @@ function parseJSON(data) {
         }
     } catch (err) {
         return false;
+    }
+}
+
+function sendToUser(userID, object) {
+    const userSet = userSockets.get(userID)
+    if (userSet !== undefined) {
+        var i = 0
+        const toSend = JSON.stringify(object)
+        for (const ws of userSet) {
+            if (ws.readyState === WebSocket.OPEN) {
+                ws.send(toSend)
+                i += 1
+            }
+        }
+        return(i)
+    } else {
+        return(0)
     }
 }
 
@@ -70,6 +89,15 @@ wss.on('connection', function connection(ws) {
             else {
                 ws.close(4001, 'bad token')
             }
+        }
+        else if (ws.user !== undefined && relayTypes.has(back.type)) {
+            if (typeof back.to !== 'number') { return }
+            if (typeof back.callId === 'string') {
+                const out = { type: back.type, from: ws.user.id, data: back.data, callId: back.callId }
+                const sent = sendToUser(back.to, out)
+                if (sent === 0) { ws.send(JSON.stringify({ type: 'call-failed', to: back.to, reason: 'offline', callId: back.callId })) }
+            }
+            else { return }
         }
     });
 

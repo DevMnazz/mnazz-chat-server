@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <Input type="text" id="socketInput"/>
+    <Button id="submitButton">Submit</Button>
+    <br>
+    <Input type="text" id="inviteInput"/>
+    <button id="inviteButton">Invite</button>
+    <audio autoplay id="player"></audio>
+    <div id="output">Text</div>
+    <script>
+        const socket = new WebSocket('ws://localhost:8080');
+        const button = document.getElementById("submitButton");
+        const text = document.getElementById('socketInput');
+        const container = document.getElementById("output");
+        const inviteButton = document.getElementById("inviteButton")
+        const inviteText = document.getElementById("inviteInput")
+        const audioPlayer = document.getElementById("player")
+        const paramsString = location.search
+        const searchParams = new URLSearchParams(paramsString);
+        var uuid
+        var userName
+        var userId
+        var from
+        var callId
+        var stream
+        var peerConnection
+        var inviteValue
+        var remoteUserId
+        var pendingCandidates = new Array()
+
+        socket.addEventListener("open", (event) => {
+            const message = {type: 'auth', token: searchParams.get("token")}
+            socket.send(JSON.stringify(message))
+        })
+
+        socket.addEventListener("message", async (event) => {
+            var back
+            try {
+                const backCheck = JSON.parse(event.data);
+                back = backCheck
+            } catch (err) {
+                console.log(err)
+                return
+            }
+            console.log(back)
+            var newLine = document.createElement('p');
+            if (back.type === 'message') {
+                newLine.textContent = `${back.from}: ${back.message}`;
+                container.append(newLine);
+            }
+            else if (back.type === 'connect') {
+                uuid = back.uuid;
+            }
+            else if (back.type === 'authOk') {
+                userName = back.name
+                userId = back.id
+                var newLine = document.createElement('p');
+                newLine.textContent = `Connected as: ${userName}, ${userId}`;
+                container.append(newLine);
+            }
+            else if (back.type === 'call-failed') {
+                var newLine = document.createElement('p');
+                newLine.textContent = `Call Failed: ${back.reason}`;
+                container.append(newLine);
+            }
+            else if (back.type === 'call-invite') {
+                from = back.from
+                callId = back.callId
+                var newLine = document.createElement('p');
+                newLine.textContent = `Incoming call from: ${back.from}`;
+                container.append(newLine);
+            }
+            else if (back.type === 'call-offer') {
+                console.log('call offer')
+                answerCall(back)
+            }
+            else if (back.type === 'call-answer') {
+                console.log('call answer')
+                await peerConnection.setRemoteDescription(back.data)
+                flushCandidates()
+            }
+            else if (back.type === 'ice') {
+                console.log('ice')
+                if (peerConnection === undefined || peerConnection.remoteDescription === null) {
+                    pendingCandidates.push(back.data)
+                }
+                else {
+                    try {
+                        await peerConnection.addIceCandidate(back.data)
+                    }
+                    catch (err) {
+                        console.log(err)
+                    }
+                }
+            }
+            else {
+                var newLine = document.createElement('p');
+                newLine.textContent = `Unknown Type: ${back.type}`;
+                container.append(newLine);
+            }
+        })
+
+        socket.addEventListener("close", (event) => {
+            var newLine = document.createElement('p');
+            newLine.textContent = `Disconnected ${event.code}`;
+            container.append(newLine);
+        })
+
+        socket.addEventListener("error", (event) => {
+            var newLine = document.createElement('p');
+            newLine.textContent = `Error Occurred: ${event.data}`;
+            container.append(newLine);
+        })
+
+        button.addEventListener('click', () => {
+            if (userId !== undefined) {
+                const message = {type: 'message', message: text.value};
+                socket.send(JSON.stringify(message));
+                text.value = '';
+            }
+        })
+
+        inviteButton.addEventListener('click', async () => {
+            if (userId !== undefined) {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    callId = crypto.randomUUID()
+                    inviteValue = Number(inviteText.value)
+                    const send = {type: 'call-invite', to: inviteValue, callId: callId}
+                    socket.send(JSON.stringify(send))
+                    remoteUserId = inviteValue
+                    createPeerConnection()
+                    const track = stream.getAudioTracks()[0];
+                    peerConnection.addTrack(track, stream)
+                    const offer = await peerConnection.createOffer()
+                    await peerConnection.setLocalDescription(offer)
+                    const message = {type: 'call-offer', to: inviteValue, callId: callId, data: offer}
+                    socket.send(JSON.stringify(message))
+                }
+                catch (err) {
+                    console.log(err)
+                }
+            }
+        })
+
+
+        function createPeerConnection() {
+            peerConnection = new RTCPeerConnection()
+            peerConnection.addEventListener("connectionstatechange", (event) => {
+                console.log(`connection state change: ${peerConnection.connectionState}`);
+            })
+
+            peerConnection.addEventListener("iceconnectionstatechange", (event) => {
+                console.log(`ice connection state change: ${peerConnection.iceConnectionState}`);
+            })
+
+            peerConnection.addEventListener("signalingstatechange", (event) => {
+                console.log(`signaling state change: ${peerConnection.signalingState}`);
+            })
+
+            peerConnection.addEventListener("icecandidate", async (event) => {
+                try {
+                    if (event.candidate !== null) {
+                        const message = {type: 'ice', to: remoteUserId, callId: callId, data: event.candidate}
+                        socket.send(JSON.stringify(message))
+                    }
+                } catch (err) {
+                    console.log('the candidate was null');
+                    console.log(err);
+                }
+            })
+
+            peerConnection.addEventListener("track", (event) => {
+                audioPlayer.srcObject = event.streams[0]
+            })
+        }
+
+        async function answerCall(back) {
+            callId = back.callId
+            remoteUserId = back.from
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                createPeerConnection()
+                const track = stream.getAudioTracks()[0]
+                peerConnection.addTrack(track, stream)
+                await peerConnection.setRemoteDescription(back.data)
+                await flushCandidates()
+                const answer = await peerConnection.createAnswer()
+                await peerConnection.setLocalDescription(answer)
+                const message = {type: 'call-answer', to: remoteUserId, callId: callId, data: answer}
+                socket.send(JSON.stringify(message))
+            }
+            catch (err) {
+                console.log(err)
+            }
+        }
+
+        async function flushCandidates() {
+            for (const candidate of pendingCandidates) {
+                try {
+                    await peerConnection.addIceCandidate(candidate)
+                }
+                catch (err) {
+                    console.log(`flushcandidates: ${err}`)
+                }
+            }
+            pendingCandidates.length = 0
+        }
+    </script>
+</body>
+</html>
