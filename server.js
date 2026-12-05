@@ -1,10 +1,14 @@
 import WebSocket from "ws";
 import { WebSocketServer } from "ws";
+import { Database } from "node:sqlite"
 
 const wss = new WebSocketServer({
     port: 8080,
     host: '127.0.0.1'
 })
+
+const db = new Database('chat.db')
+
 const connections = new Map()
 const users = new Map()
 const userSockets = new Map()
@@ -93,7 +97,13 @@ wss.on('connection', function connection(ws) {
         else if (ws.user !== undefined && relayTypes.has(back.type)) {
             if (typeof back.to !== 'number') { return }
             if (typeof back.callId === 'string') {
-                const out = { type: back.type, from: ws.user.id, data: back.data, callId: back.callId }
+                var out
+                if (typeof back.reason === 'string') {
+                    out = { type: back.type, from: ws.user.id, data: back.data, callId: back.callId, reason: back.reason }
+                }
+                else {
+                    out = { type: back.type, from: ws.user.id, data: back.data, callId: back.callId}
+                }
                 const sent = sendToUser(back.to, out)
                 if (sent === 0) { ws.send(JSON.stringify({ type: 'call-failed', to: back.to, reason: 'offline', callId: back.callId })) }
             }

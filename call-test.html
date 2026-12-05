@@ -12,6 +12,9 @@
     <Input type="text" id="inviteInput"/>
     <button id="inviteButton">Invite</button>
     <button id="hangButton">Hang Up</button>
+    <button id="muteButton">Mute</button>
+    <button id="acceptButton">Accept</button>
+    <button id="declineButton">Decline</button>
     <audio autoplay id="player"></audio>
     <div id="output">Text</div>
     <script>
@@ -21,6 +24,11 @@
         const container = document.getElementById("output");
         const inviteButton = document.getElementById("inviteButton")
         const hangButton = document.getElementById("hangButton")
+        const acceptButton = document.getElementById("acceptButton")
+        const declineButton = document.getElementById("declineButton")
+        const muteButton = document.getElementById("muteButton")
+        declineButton.disabled = true
+        acceptButton.disabled = true
         const inviteText = document.getElementById("inviteInput")
         const audioPlayer = document.getElementById("player")
         const paramsString = location.search
@@ -31,10 +39,13 @@
         var from
         var callId = null
         var stream
+        var track
         var peerConnection
         var inviteValue
         var remoteUserId = null
         var pendingCandidates = new Array()
+        var pendingOffer
+        const rtcConfig = { iceServers: [ { urls: 'stun:stun.l.google.com:19302' } ] }
 
         socket.addEventListener("open", (event) => {
             const message = {type: 'auth', token: searchParams.get("token")}
@@ -67,21 +78,36 @@
                 container.append(newLine);
             }
             else if (back.type === 'call-failed') {
-                var newLine = document.createElement('p');
-                newLine.textContent = `Call Failed: ${back.reason}`;
-                container.append(newLine);
+                if (back.callId === callId) {
+                    var newLine = document.createElement('p');
+                    newLine.textContent = `Call Failed: ${back.reason}`;
+                    container.append(newLine);
+                    declineButton.disabled = true
+                    acceptButton.disabled = true
+                    cleanup()
+                    pendingOffer = undefined
+                }
             }
             else if (back.type === 'call-invite') {
-                from = back.from
-                callId = back.callId
-                var newLine = document.createElement('p');
-                newLine.textContent = `Incoming call from: ${back.from}`;
-                container.append(newLine);
+                if (callId === null) {
+                    from = back.from
+                    callId = back.callId
+                    var newLine = document.createElement('p');
+                    newLine.textContent = `Incoming call from: ${back.from}`;
+                    container.append(newLine);
+                    declineButton.disabled = false
+                    acceptButton.disabled = false
+                }
+                else {
+                    const message = {type: 'call-decline', to: back.from, callId: back.callId, reason: 'Busy'}
+                    socket.send(JSON.stringify(message))
+                    console.log('send decline message')
+                }
             }
             else if (back.type === 'call-offer') {
                 console.log('call offer')
                 if (back.callId === callId) {
-                    answerCall(back)
+                    pendingOffer = back
                 }
             }
             else if (back.type === 'call-answer') {
@@ -94,6 +120,23 @@
             else if (back.type === 'call-hangup') {
                 if (back.callId === callId) {
                     cleanup()
+                    pendingOffer = undefined
+                    acceptButton.disabled = true
+                    declineButton.disabled = true
+                }
+            }
+            else if (back.type === 'call-decline') {
+                if (back.callId === callId) {
+                    var newLine = document.createElement('p');
+                    if (back.reason !== undefined) {
+                        newLine.textContent = `Call Declined: ${back.reason}`;
+                    }
+                    else {
+                        newLine.textContent = `Call Declined`;
+                    }
+                    container.append(newLine);
+                    cleanup()
+                    pendingOffer = undefined
                 }
             }
             else if (back.type === 'ice') {
@@ -140,24 +183,26 @@
         })
 
         inviteButton.addEventListener('click', async () => {
-            if (userId !== undefined) {
-                try {
-                    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                    callId = crypto.randomUUID()
-                    inviteValue = Number(inviteText.value)
-                    const send = {type: 'call-invite', to: inviteValue, callId: callId}
-                    socket.send(JSON.stringify(send))
-                    remoteUserId = inviteValue
-                    createPeerConnection()
-                    const track = stream.getAudioTracks()[0];
-                    peerConnection.addTrack(track, stream)
-                    const offer = await peerConnection.createOffer()
-                    await peerConnection.setLocalDescription(offer)
-                    const message = {type: 'call-offer', to: inviteValue, callId: callId, data: offer}
-                    socket.send(JSON.stringify(message))
-                }
-                catch (err) {
-                    console.log(err)
+            if (callId === null) {
+                if (userId !== undefined) {
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        callId = crypto.randomUUID()
+                        inviteValue = Number(inviteText.value)
+                        const send = {type: 'call-invite', to: inviteValue, callId: callId}
+                        socket.send(JSON.stringify(send))
+                        remoteUserId = inviteValue
+                        createPeerConnection()
+                        track = stream.getAudioTracks()[0];
+                        peerConnection.addTrack(track, stream)
+                        const offer = await peerConnection.createOffer()
+                        await peerConnection.setLocalDescription(offer)
+                        const message = {type: 'call-offer', to: inviteValue, callId: callId, data: offer}
+                        socket.send(JSON.stringify(message))
+                    }
+                    catch (err) {
+                        console.log(err)
+                    }
                 }
             }
         })
@@ -167,14 +212,71 @@
                 const message = {type: 'call-hangup', to: remoteUserId, callId: callId}
                 socket.send(JSON.stringify(message))
                 cleanup()
+                pendingOffer = undefined
+            }
+        })
+
+        declineButton.addEventListener('click', () => {
+            if (callId !== null) {
+                const message = {type: 'call-decline', to: from, callId: callId}
+                socket.send(JSON.stringify(message))
+                cleanup()
+                pendingOffer = undefined
+                acceptButton.disabled = true
+                declineButton.disabled = true
+            }
+        })
+
+        acceptButton.addEventListener('click', () => {
+            if (callId !== null) {
+                if (pendingOffer !== undefined) {
+                    if (pendingOffer.callId === callId) {
+                        answerCall(pendingOffer)
+                        acceptButton.disabled = true
+                        declineButton.disabled = true
+                    }
+                }
+            }
+        })
+
+        muteButton.addEventListener('click', () => {
+            if (stream !== undefined) {
+                if (track.enabled === true) {
+                    track.enabled = false
+                    muteButton.textContent = 'Unmute'
+                }
+                else {
+                    track.enabled = true
+                    muteButton.textContent = 'Mute'
+                }
             }
         })
 
 
         function createPeerConnection() {
-            peerConnection = new RTCPeerConnection()
+            peerConnection = new RTCPeerConnection(rtcConfig)
             peerConnection.addEventListener("connectionstatechange", (event) => {
                 console.log(`connection state change: ${peerConnection.connectionState}`);
+                if (event.target === peerConnection) {
+                    if (event.target.connectionState === 'disconnected') {
+                        var newLine = document.createElement('p');
+                        newLine.textContent = `Disconnected...`;
+                        container.append(newLine);
+                    }
+                    if (event.target.connectionState === 'failed') {
+                        var newLine = document.createElement('p');
+                        newLine.textContent = `Disconnected: Connection lost`;
+                        container.append(newLine);
+                        const message = {type: 'call-hangup', to: remoteUserId, callId: callId}
+                        socket.send(JSON.stringify(message))
+                        cleanup()
+                    }
+                    if (event.target.connectionState == 'connected') {
+                        var newLine = document.createElement('p');
+                        newLine.textContent = `Connected`;
+                        container.append(newLine);
+                    }
+                }
             })
 
             peerConnection.addEventListener("iceconnectionstatechange", (event) => {
@@ -208,7 +310,7 @@
             try {
                 stream = await navigator.mediaDevices.getUserMedia({ audio: true });
                 createPeerConnection()
-                const track = stream.getAudioTracks()[0]
+                track = stream.getAudioTracks()[0]
                 peerConnection.addTrack(track, stream)
                 await peerConnection.setRemoteDescription(back.data)
                 await flushCandidates()
@@ -247,6 +349,8 @@
             pendingCandidates.length = 0
             callId = null
             remoteUserId = null
+            track = undefined
+            muteButton.textContent = 'Mute'
         }
     </script>
 </body>
