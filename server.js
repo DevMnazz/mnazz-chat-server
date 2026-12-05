@@ -1,6 +1,7 @@
 import WebSocket from "ws";
 import { WebSocketServer } from "ws";
 import { Database } from "node:sqlite"
+import fs from 'node:fs'
 
 const wss = new WebSocketServer({
     port: 8080,
@@ -8,6 +9,9 @@ const wss = new WebSocketServer({
 })
 
 const db = new Database('chat.db')
+const file = fs.readFileSync('schema.sql','utf8')
+
+db.exec(file)
 
 const connections = new Map()
 const users = new Map()
