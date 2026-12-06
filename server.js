@@ -53,6 +53,13 @@ function sendToUser(userID, object) {
     }
 }
 
+function computeToken(id) {
+    const token = crypto.randomBytes(32).toString('hex')
+    const expire = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), id, expire)
+    return(token)
+}
+
 wss.on('connection', function connection(ws) {
     const id = crypto.randomUUID();
     ws.id = id;
@@ -83,9 +90,7 @@ wss.on('connection', function connection(ws) {
                     ws.send(JSON.stringify(message))
                     return
                 }
-                const token = crypto.randomBytes(32).toString('hex')
-                const expire = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
-                db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), row.id, expire)
+                const token = computeToken(row.id)
                 ws.send(JSON.stringify({type: 'loginOk', token: token}))
             }
             else {
