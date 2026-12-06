@@ -6,9 +6,16 @@
     <title>Document</title>
 </head>
 <body>
+    <h3>Account</h3>
+    <br>
+    <input type="text" id="usernameInput">
+    <input type="password" id="passwordInput">
+    <button id="loginButton">Login</button>
+    <h3>Messaging</h3>
     <Input type="text" id="socketInput"/>
     <Button id="submitButton">Submit</Button>
     <br>
+    <h3>Calling</h3>
     <Input type="text" id="inviteInput"/>
     <button id="inviteButton">Invite</button>
     <button id="hangButton">Hang Up</button>
@@ -16,6 +23,7 @@
     <button id="acceptButton">Accept</button>
     <button id="declineButton">Decline</button>
     <audio autoplay id="player"></audio>
+    <h3>Output</h3>
     <div id="output">Text</div>
     <script>
         const socket = new WebSocket('ws://localhost:8080');
@@ -27,12 +35,13 @@
         const acceptButton = document.getElementById("acceptButton")
         const declineButton = document.getElementById("declineButton")
         const muteButton = document.getElementById("muteButton")
+        const usernameInput = document.getElementById("usernameInput")
+        const passwordInput = document.getElementById("passwordInput")
+        const loginButton = document.getElementById("loginButton")
         declineButton.disabled = true
         acceptButton.disabled = true
         const inviteText = document.getElementById("inviteInput")
         const audioPlayer = document.getElementById("player")
-        const paramsString = location.search
-        const searchParams = new URLSearchParams(paramsString);
         var uuid
         var userName
         var userId
@@ -48,8 +57,7 @@
         const rtcConfig = { iceServers: [ { urls: 'stun:stun.l.google.com:19302' } ] }
 
         socket.addEventListener("open", (event) => {
-            const message = {type: 'auth', token: searchParams.get("token")}
-            socket.send(JSON.stringify(message))
+
         })
 
         socket.addEventListener("message", async (event) => {
@@ -138,6 +146,15 @@
                     cleanup()
                     pendingOffer = undefined
                 }
+            }
+            else if (back.type === 'loginOk') {
+                const message = {type: 'auth', token: back.token}
+                socket.send(JSON.stringify(message))
+            }
+            else if (back.type === 'loginFailed') {
+                var newLine = document.createElement('p');
+                newLine.textContent = `Login Failed`;
+                container.append(newLine);
             }
             else if (back.type === 'ice') {
                 console.log('ice')
@@ -250,6 +267,14 @@
                     muteButton.textContent = 'Mute'
                 }
             }
+        })
+
+        loginButton.addEventListener('click', () => {
+            if (socket.readyState === WebSocket.OPEN) {
+
+            }
+            const message = {type: 'login', username: usernameInput.value, password: passwordInput.value}
+            socket.send(JSON.stringify(message))
         })
 
 
