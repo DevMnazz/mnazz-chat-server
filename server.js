@@ -16,14 +16,9 @@ const file = fs.readFileSync('schema.sql','utf8')
 db.exec(file)
 
 const connections = new Map()
-const users = new Map()
 const userSockets = new Map()
 
 const relayTypes = new Set(['call-invite', 'call-offer', 'call-answer', 'ice', 'call-hangup', 'call-decline'])
-
-users.set('test-bob', {id: 1, name: "Bob"})
-users.set('test-jane', {id: 2, name: "Jane"})
-users.set('test-joe', {id: 3, name: "Joe"})
 
 
 
@@ -99,25 +94,35 @@ wss.on('connection', function connection(ws) {
             }
         }
         else if (back.type === 'auth' && ws.user === undefined) {
-            const readUser = users.get(back.token)
-            if (readUser !== undefined) {
-                ws.user = readUser
-                const reply = {type: "authOk", name: readUser.name, id: readUser.id}
-                ws.send(JSON.stringify(reply))
-                const socket_result = userSockets.get(readUser.id)
-                if (socket_result === undefined) {
-                    const socket_set = new Set()
-                    userSockets.set(readUser.id, socket_set)
-                    socket_set.add(ws)
+            if (typeof back.token === 'string') {
+                const row = db.prepare(
+                    'SELECT users.id, users.display_name FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.expires_at > ?'
+                ).get(hashToken(back.token), Math.floor(Date.now() / 1000))
+                
+                if (row === undefined) {
+                    ws.close(4001, 'bad token')
+                    return
                 }
                 else {
-                    socket_result.add(ws)
+                    ws.user = {id: row.id, name: row.display_name}
                 }
-                console.log('auth good')
             }
             else {
                 ws.close(4001, 'bad token')
+                return
             }
+            const reply = {type: "authOk", name: ws.user.name, id: ws.user.id}
+            ws.send(JSON.stringify(reply))
+            const socket_result = userSockets.get(ws.user.id)
+            if (socket_result === undefined) {
+                const socket_set = new Set()
+                userSockets.set(ws.user.id, socket_set)
+                socket_set.add(ws)
+            }
+            else {
+                socket_result.add(ws)
+            }
+            console.log('auth good')
         }
         else if (ws.user !== undefined && relayTypes.has(back.type)) {
             if (typeof back.to !== 'number') { return }
