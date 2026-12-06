@@ -16,3 +16,7 @@ export function hashPassword(password) {
     const passHash = crypto.scryptSync(password, randomSalt, KEY_LENGTH)
     return({salt: randomSalt, hash: passHash})
 }
+
+export function hashToken(token) {
+    return crypto.createHash('sha256').update(token).digest('hex')
+}

@@ -1,7 +1,9 @@
 import WebSocket from "ws";
+import { hashToken, verifyPassword } from './password.js'
 import { WebSocketServer } from "ws";
 import { Database } from "node:sqlite"
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 
 const wss = new WebSocketServer({
     port: 8080,
@@ -67,7 +69,6 @@ wss.on('connection', function connection(ws) {
     ws.on('error', console.error);
 
     ws.on('message', function message(data) {
-        console.log('recieved: %s', data);
         const back = parseJSON(data)
         if (back.type === 'message' && typeof(back.message) === "string" && ws.user !== undefined) {
             const message = {from: ws.user.id, fromName: ws.user.name, type: 'message', message: back.message}
@@ -77,6 +78,24 @@ wss.on('connection', function connection(ws) {
                         client.send(JSON.stringify(message));
                     }
                 }
+            }
+        }
+        else if (back.type === 'login' && ws.user === undefined) {
+            const message = {type: 'loginFailed'}
+            if (typeof back.username === "string" && typeof back.password === "string") {
+                const row = db.prepare('SELECT id, display_name, password_hash, salt FROM users WHERE username = ?').get(back.username)
+                if (row === undefined || verifyPassword(back.password, row.salt, row.password_hash) === false) {
+                    ws.send(JSON.stringify(message))
+                    return
+                }
+                const token = crypto.randomBytes(32).toString('hex')
+                const expire = Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60
+                db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), row.id, expire)
+                ws.send(JSON.stringify({type: 'loginOk', token: token}))
+            }
+            else {
+                ws.send(JSON.stringify(message))
+                return
             }
         }
         else if (back.type === 'auth' && ws.user === undefined) {
