@@ -93,6 +93,37 @@ wss.on('connection', function connection(ws) {
                 return
             }
         }
+        else if (back.type === 'register' && ws.user === undefined) {
+            const failMessage = JSON.stringify({type: 'registerFailed'})
+            if (typeof back.code === "string" && typeof back.username === "string" && typeof back.displayName === "string" && typeof back.password === "string") {
+                const displayNameTrim = back.displayName.trim()
+                if (back.username.length <= 10 && back.username.length >= 3 && displayNameTrim.length <= 15 && displayNameTrim.length >= 1 && back.password.length >= 8 && back.password.length <= 200 && back.code.length === 20) {
+                    const pattern = /^[a-z0-9_]+$/i
+                    if (pattern.test(back.username)) {
+                        const code = back.code.toLowerCase()
+                        const username = back.username.trim()
+                        const displayName = back.displayName
+                        console.log('register ok')
+                        ws.send(JSON.stringify({type: 'registerOk'}))
+                    }
+                    else {
+                        console.log('failed pattern test')
+                        ws.send(failMessage)
+                        return
+                    }
+                }
+                else {
+                    console.log('failed length test')
+                    ws.send(failMessage)
+                    return
+                }
+            }
+            else {
+                console.log('failed to send everything')
+                ws.send(failMessage)
+                return
+            }
+        }
         else if (back.type === 'auth' && ws.user === undefined) {
             if (typeof back.token === 'string') {
                 const row = db.prepare(
