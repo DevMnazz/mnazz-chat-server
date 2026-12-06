@@ -8,8 +8,10 @@
 <body>
     <h3>Account</h3>
     <br>
-    <input type="text" id="usernameInput">
-    <input type="password" id="passwordInput">
+    <input type="text" id="usernameInput" placeholder="username">
+    <input type="password" id="passwordInput" placeholder="password">
+    <input type="text" id="nameInput" placeholder="display name (sign up)">
+    <input type="text" id="welcomeInput" placeholder="welcome code (sign up)">
     <button id="loginButton">Login</button>
     <button id="signupButton">Sign Up</button>
     <h3>Messaging</h3>
@@ -38,6 +40,8 @@
         const muteButton = document.getElementById("muteButton")
         const usernameInput = document.getElementById("usernameInput")
         const passwordInput = document.getElementById("passwordInput")
+        const nameInput = document.getElementById("nameInput")
+        const welcomeInput = document.getElementById("welcomeInput")
         const loginButton = document.getElementById("loginButton")
         const signupButton = document.getElementById("signupButton")
         declineButton.disabled = true
@@ -158,6 +162,11 @@
                 newLine.textContent = `Login Failed`;
                 container.append(newLine);
             }
+            else if (back.type === 'registerFailed') {
+                var newLine = document.createElement('p');
+                newLine.textContent = `Register Failed`;
+                container.append(newLine);
+            }
             else if (back.type === 'ice') {
                 console.log('ice')
                 if (back.callId === callId) {
@@ -273,10 +282,16 @@
 
         loginButton.addEventListener('click', () => {
             if (socket.readyState === WebSocket.OPEN) {
-
+                const message = {type: 'login', username: usernameInput.value, password: passwordInput.value}
+                socket.send(JSON.stringify(message))
             }
-            const message = {type: 'login', username: usernameInput.value, password: passwordInput.value}
-            socket.send(JSON.stringify(message))
+        })
+
+        signupButton.addEventListener('click', () => {
+            if (socket.readyState === WebSocket.OPEN) {
+                const message = {type: 'register', username: usernameInput.value, password: passwordInput.value, displayName: nameInput.value, code: welcomeInput.value}
+                socket.send(JSON.stringify(message))
+            }
         })
 
 
