@@ -1,5 +1,5 @@
 import WebSocket from "ws";
-import { hashToken, verifyPassword } from './password.js'
+import { hashPassword, hashToken, verifyPassword } from './password.js'
 import { WebSocketServer } from "ws";
 import { Database } from "node:sqlite"
 import fs from 'node:fs'
@@ -39,7 +39,7 @@ function parseJSON(data) {
 function sendToUser(userID, object) {
     const userSet = userSockets.get(userID)
     if (userSet !== undefined) {
-        var i = 0
+        let i = 0
         const toSend = JSON.stringify(object)
         for (const ws of userSet) {
             if (ws.readyState === WebSocket.OPEN) {
@@ -85,7 +85,7 @@ wss.on('connection', function connection(ws) {
         else if (back.type === 'login' && ws.user === undefined) {
             const message = {type: 'loginFailed'}
             if (typeof back.username === "string" && typeof back.password === "string") {
-                const row = db.prepare('SELECT id, display_name, password_hash, salt FROM users WHERE username = ?').get(back.username)
+                const row = db.prepare('SELECT id, display_name, password_hash, salt FROM users WHERE username = ?').get(back.username.toLowerCase())
                 if (row === undefined || verifyPassword(back.password, row.salt, row.password_hash) === false) {
                     ws.send(JSON.stringify(message))
                     return
@@ -106,10 +106,33 @@ wss.on('connection', function connection(ws) {
                     const pattern = /^[a-z0-9_]+$/i
                     if (pattern.test(back.username)) {
                         const code = back.code.toLowerCase()
-                        const username = back.username.trim()
-                        const displayName = back.displayName
-                        console.log('register ok')
-                        ws.send(JSON.stringify({type: 'registerOk'}))
+                        const username = back.username.toLowerCase()
+                        const displayName = back.displayName.trim()
+                        const currentTime = Math.floor(Date.now() / 1000)
+                        let token
+                        db.exec('BEGIN')
+                        try {
+                            const row = db.prepare('SELECT code FROM welcome_codes WHERE code = ? AND used_by IS NULL').get(code)
+                            if (row === undefined) {
+                                throw new Error('invalid welcome code')
+                            }
+                            const pass = hashPassword(back.password)
+                            const dbResultUsers = db.prepare('INSERT INTO users (username, display_name, password_hash, salt, created_at) VALUES (?, ?, ?, ?, ?)').run(username, displayName, pass.hash, pass.salt, currentTime)
+                            const dbResultCode = db.prepare('UPDATE welcome_codes SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL').run(dbResultUsers.lastInsertRowid, currentTime, code)
+                            if (dbResultCode.changes !== 1) {
+                                throw new Error('invalid welcome code')
+                            }
+
+                            token = computeToken(dbResultUsers.lastInsertRowid)
+                            db.exec('COMMIT')
+                        }
+                        catch (err) {
+                            console.log(err)
+                            db.exec('ROLLBACK')
+                            ws.send(failMessage)
+                            return
+                        }
+                        ws.send(JSON.stringify({type: 'loginOk', token: token}))
                     }
                     else {
                         console.log('failed pattern test')
@@ -163,7 +186,7 @@ wss.on('connection', function connection(ws) {
         else if (ws.user !== undefined && relayTypes.has(back.type)) {
             if (typeof back.to !== 'number') { return }
             if (typeof back.callId === 'string') {
-                var out
+                let out
                 if (typeof back.reason === 'string') {
                     out = { type: back.type, from: ws.user.id, data: back.data, callId: back.callId, reason: back.reason }
                 }

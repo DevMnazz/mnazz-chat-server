@@ -6,4 +6,4 @@ s.onmessage = e => {
         s.send(JSON.stringify({type: 'auth', token: msg.token}))
     }
 }
-s.onopen = () => s.send(JSON.stringify({type: 'register', username: 'bob', password: 'hunter2626346', displayName: 'bobby', code: '87654321234567890987'}))
+s.onopen = () => s.send(JSON.stringify({type: 'register', username: 'philly', password: 'hunter27', displayName: 'Phil', code: '5849d6e57af89171fac9'}))
