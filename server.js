@@ -7,7 +7,8 @@ import crypto from 'node:crypto'
 
 const wss = new WebSocketServer({
     port: 8080,
-    host: '127.0.0.1'
+    host: '127.0.0.1',
+    maxPayload: 32000
 })
 
 const db = new Database('chat.db')
